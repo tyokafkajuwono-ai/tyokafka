@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Monitoring Object Tracking 3D</title>
+    <!-- Bootstrap Darkly (sama seperti dbc.themes.DARKLY) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/darkly/bootstrap.min.css">
+    <!-- Plotly.js untuk Grafik -->
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <!-- SheetJS untuk baca & tulis Excel (.xlsx) langsung di browser -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        .drop-zone {
+            width: 100%;
+            height: 50px;
+            line-height: 46px;
+            border: 1px dashed #6c757d;
+            border-radius: 5px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #375a7f;
+            background-color: rgba(55, 90, 127, 0.2);
+        }
+        .slider-container {
+            background-color: #1e1e1e;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-3">
+        <!-- Judul -->
+        <div class="row">
+            <div class="col-12">
+                <h2 class="text-center text-primary mb-3">DASHBOARD MONITORING OBJECT TRACKING 3D</h2>
+            </div>
+        </div>
+
+        <!-- Control Panel & Metrik -->
+        <div class="row">
+            <div class="col-md-5 mb-3">
+                <div class="card h-100">
+                    <div class="card-header">Sistem Kontrol &amp; Import Data Excel</div>
+                    <div class="card-body">
+                        <button id="btn-reset" class="btn btn-warning btn-sm me-2 mb-2">Reset Data</button>
+                        <button id="btn-download-excel" class="btn btn-success btn-sm mb-2">Simpan Data Excel</button>
+                        <hr class="my-2">
+                        <div id="upload-zone" class="drop-zone">
+                            Seret &amp; Drop atau <a href="javascript:void(0)" class="text-info text-decoration-underline">Pilih File Excel (.xlsx)</a>
+                            <input type="file" id="file-input" accept=".xlsx,.xls" class="d-none">
+                        </div>
+                        <div id="status-container" class="mt-2 text-info small"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-7 mb-3">
+                <div class="card h-100">
+                    <div class="card-header">Status &amp; Metrik Terakhir</div>
+                    <div class="card-body d-flex align-items-center">
+                        <div class="row w-100">
+                            <div class="col-6">
+                                <h6>Kecepatan Saat Ini</h6>
+                                <h3 id="val-speed" class="text-warning">0.00 km/h</h3>
+                            </div>
+                            <div class="col-6">
+                                <h6>Posisi Terakhir (X, Y, Z)</h6>
+                                <h5 id="val-pos" class="text-success">[0.0, 0.0, 0.0] cm</h5>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ringkasan Deskripsi Analisis Kecepatan -->
+        <div class="row">
+            <div class="col-12 mb-3">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        Deskripsi &amp; Analisis Penurunan Dari Kecepatan Tertinggi
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6" style="border-right: 1px solid #444;">
+                                <h6 class="text-danger fw-bold">🚀 Kecepatan Tertinggi (Puncak)</h6>
+                                <div id="desc-max-speed" class="small">Belum ada data</div>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="text-warning fw-bold">📉 Penurunan Terbesar Dari Puncak</h6>
+                                <div id="desc-drop-speed" class="small">Belum ada data</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Visualisasi Grafik -->
+        <div class="row">
+            <div class="col-lg-6 mb-3">
+                <div class="card">
+                    <div class="card-header">Grafik Kecepatan &amp; Posisi</div>
+                    <div class="card-body">
+                        <div id="chart-speed" style="height: 400px;"></div>
+                        
+                        <!-- Kontrol Navigasi Geser Frame -->
+                        <div class="mt-2 p-2 slider-container">
+                            <div class="row g-2 mb-2">
+                                <div class="col-3">
+                                    <button id="btn-prev-frame" class="btn btn-secondary btn-sm w-100">◀ -20 Frame</button>
+                                </div>
+                                <div class="col-6">
+                                    <button id="btn-reset-frame" class="btn btn-outline-primary btn-sm w-100">RESET KE TERAKHIR</button>
+                                </div>
+                                <div class="col-3">
+                                    <button id="btn-next-frame" class="btn btn-secondary btn-sm w-100">+20 Frame ▶</button>
+                                </div>
+                            </div>
+                            <div id="frame-offset-label" class="text-center text-muted small mb-1">
+                                Menampilkan data frame posisi terbaru
+                            </div>
+                            <input type="range" class="form-range" id="frame-offset-slider" min="0" max="100" step="1" value="100">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6 mb-3">
+                <div class="card">
+                    <div class="card-header">Peta Lintasan 2D (Top-Down Vertikal)</div>
+                    <div class="card-body">
+                        <div id="chart-map" style="height: 480px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // 1. STATE APLIKASI (Aman multi-pengguna karena berjalan di browser!)
+        // =====================================================================
+        let trackingData = []; // Array of {frame, speed_kmh, pos_x_cm, pos_y_cm, pos_z_cm, timestamp}
+
+        const elStatus = document.getElementById('status-container');
+        const elSpeed = document.getElementById('val-speed');
+        const elPos = document.getElementById('val-pos');
+        const elDescMax = document.getElementById('desc-max-speed');
+        const elDescDrop = document.getElementById('desc-drop-speed');
+        const elSlider = document.getElementById('frame-offset-slider');
+        const elFrameLabel = document.getElementById('frame-offset-label');
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInput = document.getElementById('file-input');
+
+        // Helper konversi angka (mendukung koma desimal seperti "12,5")
+        function parseNum(val) {
+            if (typeof val === 'number') return isNaN(val) ? 0.0 : val;
+            if (typeof val === 'string') {
+                const cleaned = val.replace(',', '.').trim();
+                const parsed = parseFloat(cleaned);
+                return isNaN(parsed) ? 0.0 : parsed;
+            }
+            return 0.0;
+        }
+
+        // =====================================================================
+        // 2. HANDLER UPLOAD EXCEL (.xlsx)
+        // =====================================================================
+        uploadZone.addEventListener('click', () => fileInput.click());
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleExcelFile(e.dataTransfer.files[0]);
+            }
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleExcelFile(e.target.files[0]);
+            }
+        });
+
+        function handleExcelFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const sheetName = workbook.SheetNames.includes('All Data') ? 'All Data' : workbook.SheetNames[0];
+                    const sheet = workbook.Sheets[sheetName];
+                    const rows = XLSX.utils.sheet_to_json(sheet);
+
+                    if (rows.length === 0) {
+                        elStatus.textContent = 'Error: File Excel kosong!';
+                        return;
+                    }
+
+                    // Deteksi otomatis nama kolom (sama seperti logika Python col_map)
+                    const sampleCols = Object.keys(rows[0]);
+                    const colMap = {};
+                    sampleCols.forEach(col => {
+                        const c = col.toString().toLowerCase();
+                        if (c.includes('frame')) colMap.frame = col;
+                        else if (c.includes('speed')) colMap.speed_kmh = col;
+                        else if (c.includes('pos_x') || c === 'x') colMap.pos_x_cm = col;
+                        else if (c.includes('pos_y') || c === 'y') colMap.pos_y_cm = col;
+                        else if (c.includes('pos_z') || c === 'z') colMap.pos_z_cm = col;
+                        else if (c.includes('timestamp') || c.includes('time')) colMap.timestamp = col;
+                    });
+
+                    const required = ['frame', 'speed_kmh', 'pos_x_cm', 'pos_y_cm', 'pos_z_cm'];
+                    const missing = required.filter(k => !colMap[k]);
+                    if (missing.length > 0) {
+                        elStatus.textContent = `Error: Kolom wajib (${required.join(', ')}) tidak ditemukan!`;
+                        return;
+                    }
+
+                    trackingData = rows.map(r => ({
+                        frame: parseInt(r[colMap.frame]) || 0,
+                        speed_kmh: parseNum(r[colMap.speed_kmh]),
+                        pos_x_cm: parseNum(r[colMap.pos_x_cm]),
+                        pos_y_cm: parseNum(r[colMap.pos_y_cm]),
+                        pos_z_cm: parseNum(r[colMap.pos_z_cm]),
+                        timestamp: colMap.timestamp ? r[colMap.timestamp] : Date.now() / 1000
+                    }));
+
+                    elSlider.value = 100;
+                    elStatus.textContent = `Berhasil memuat file Excel: ${file.name} (${trackingData.length} baris)`;
+                    updateDashboard();
+                } catch (err) {
+                    elStatus.textContent = `Gagal membaca file: ${err.message}`;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // =====================================================================
+        // 3. TOMBOL RESET, EXPORT EXCEL & NAVIGASI SLIDER
+        // =====================================================================
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            trackingData = [];
+            fileInput.value = '';
+            elSlider.value = 100;
+            elStatus.textContent = 'Data telah dibersihkan.';
+            updateDashboard();
+        });
+
+        document.getElementById('btn-download-excel').addEventListener('click', () => {
+            if (trackingData.length === 0) return;
+
+            const movingRows = trackingData.filter(d => d.speed_kmh > 0.5);
+            const speeds = trackingData.map(d => d.speed_kmh);
+            const totalFrame = trackingData.length;
+            const maxSpeed = Math.max(...speeds);
+            const minSpeed = Math.min(...speeds);
+            const meanSpeed = speeds.reduce((a, b) => a + b, 0) / totalFrame;
+            const variance = speeds.reduce((a, b) => a + Math.pow(b - meanSpeed, 2), 0) / (totalFrame > 1 ? totalFrame - 1 : 1);
+            const stdSpeed = Math.sqrt(variance);
+            const movingFrames = movingRows.length;
+            const movingPct = (movingFrames / totalFrame) * 100;
+
+            const statRows = [
+                { Statistik: 'Total Frame', Nilai: totalFrame },
+                { Statistik: 'Kecepatan Maks (km/h)', Nilai: Number(maxSpeed.toFixed(2)) },
+                { Statistik: 'Kecepatan Rata-rata (km/h)', Nilai: Number(meanSpeed.toFixed(2)) },
+                { Statistik: 'Kecepatan Min (km/h)', Nilai: Number(minSpeed.toFixed(2)) },
+                { Statistik: 'Kecepatan Std Dev (km/h)', Nilai: Number(stdSpeed.toFixed(2)) },
+                { Statistik: 'Total Frame Bergerak', Nilai: movingFrames },
+                { Statistik: 'Persentase Bergerak (%)', Nilai: Number(movingPct.toFixed(2)) },
+                { Statistik: 'Total Data Points', Nilai: totalFrame }
+            ];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trackingData), 'All Data');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(statRows), 'Statistik');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(movingRows), 'Saat Bergerak');
+
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const ts = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+            XLSX.writeFile(wb, `tracking_data_export_${ts}.xlsx`);
+        });
+
+        document.getElementById('btn-prev-frame').addEventListener('click', () => {
+            elSlider.value = Math.max(0, Number(elSlider.value) - 20);
+            updateDashboard();
+        });
+        document.getElementById('btn-next-frame').addEventListener('click', () => {
+            elSlider.value = Math.min(100, Number(elSlider.value) + 20);
+            updateDashboard();
+        });
+        document.getElementById('btn-reset-frame').addEventListener('click', () => {
+            elSlider.value = 100;
+            updateDashboard();
+        });
+        elSlider.addEventListener('input', updateDashboard);
+
+        // =====================================================================
+        // 4. UPDATE DASHBOARD & GRAFIK PLOTLY
+        // =====================================================================
+        function updateDashboard() {
+            const sliderVal = Number(elSlider.value);
+            let curPos = [0.0, 0.0, 0.0];
+            let curSpeed = 0.0;
+
+            if (trackingData.length > 0) {
+                const last = trackingData[trackingData.length - 1];
+                curPos = [last.pos_x_cm, last.pos_y_cm, last.pos_z_cm];
+                curSpeed = last.speed_kmh;
+            }
+
+            elSpeed.textContent = `${curSpeed.toFixed(2)} km/h`;
+            elPos.textContent = `[${curPos[0].toFixed(1)}, ${curPos[1].toFixed(1)}, ${curPos[2].toFixed(1)}] cm`;
+
+            // Analisis Kecepatan Tertinggi & Penurunan
+            let maxRow = null;
+            let minAfterMaxRow = null;
+
+            if (trackingData.length === 0) {
+                elDescMax.innerHTML = 'Belum ada data';
+                elDescDrop.innerHTML = 'Belum ada data';
+            } else {
+                let maxIdx = 0;
+                for (let i = 1; i < trackingData.length; i++) {
+                    if (trackingData[i].speed_kmh > trackingData[maxIdx].speed_kmh) {
+                        maxIdx = i;
+                    }
+                }
+                maxRow = trackingData[maxIdx];
+                elDescMax.innerHTML = `
+                    <div class="fw-bold fs-6 text-light">Puncak: ${maxRow.speed_kmh.toFixed(2)} km/h</div>
+                    <div>Frame: ${maxRow.frame}</div>
+                    <div>Posisi: X=${maxRow.pos_x_cm.toFixed(1)} cm, Y=${maxRow.pos_y_cm.toFixed(1)} cm, Z=${maxRow.pos_z_cm.toFixed(1)} cm</div>
+                `;
+
+                const afterMax = trackingData.slice(maxIdx);
+                if (afterMax.length > 1) {
+                    let minIdx = 0;
+                    for (let i = 1; i < afterMax.length; i++) {
+                        if (afterMax[i].speed_kmh < afterMax[minIdx].speed_kmh) {
+                            minIdx = i;
+                        }
+                    }
+                    minAfterMaxRow = afterMax[minIdx];
+                    const dropAmount = maxRow.speed_kmh - minAfterMaxRow.speed_kmh;
+                    if (dropAmount > 0) {
+                        const dropPct = maxRow.speed_kmh > 0 ? (dropAmount / maxRow.speed_kmh) * 100 : 0;
+                        elDescDrop.innerHTML = `
+                            <div class="fw-bold fs-6 text-light">Turun: -${dropAmount.toFixed(2)} km/h (${dropPct.toFixed(1)}%)</div>
+                            <div>Turun dari ${maxRow.speed_kmh.toFixed(2)} km/h (F:${maxRow.frame}) → ${minAfterMaxRow.speed_kmh.toFixed(2)} km/h (F:${minAfterMaxRow.frame})</div>
+                            <div>Posisi Titik Turun: X=${minAfterMaxRow.pos_x_cm.toFixed(1)} cm, Y=${minAfterMaxRow.pos_y_cm.toFixed(1)} cm, Z=${minAfterMaxRow.pos_z_cm.toFixed(1)} cm</div>
+                        `;
+                    } else {
+                        elDescDrop.innerHTML = 'Belum ada penurunan (kecepatan puncak berada di frame terakhir).';
+                    }
+                } else {
+                    elDescDrop.innerHTML = 'Belum ada frame setelah kecepatan tertinggi.';
+                }
+            }
+
+            // 1. Plot Grafik Kecepatan
+            const speedTraces = [];
+            const speedAnnotations = [];
+            const speedSource = trackingData.filter(d => d.speed_kmh > 0.0);
+            const totalPts = speedSource.length;
+            let labelStatus = 'Menampilkan data frame posisi terbaru';
+
+            if (totalPts > 0) {
+                const windowSize = 20;
+                let dfWindow;
+                if (totalPts <= windowSize) {
+                    dfWindow = speedSource;
+                    labelStatus = `Menampilkan seluruh ${totalPts} data frame`;
+                } else {
+                    let targetEndIdx = Math.floor((sliderVal / 100.0) * totalPts);
+                    targetEndIdx = Math.max(windowSize, Math.min(totalPts, targetEndIdx));
+                    dfWindow = speedSource.slice(targetEndIdx - windowSize, targetEndIdx);
+                    labelStatus = `Menampilkan Jendela Frame ${dfWindow[0].frame} s/d ${dfWindow[dfWindow.length - 1].frame} (Total: ${totalPts} Data)`;
+                }
+
+                const fmtLabel = r => `F:${r.frame}<br>(${Math.trunc(r.pos_x_cm)},${Math.trunc(r.pos_y_cm)},${Math.trunc(r.pos_z_cm)})`;
+                const xLabels = dfWindow.map(fmtLabel);
+
+                speedTraces.push({
+                    x: xLabels,
+                    y: dfWindow.map(r => r.speed_kmh),
+                    mode: 'lines+markers',
+                    line: { color: '#00FF00', width: 2 },
+                    marker: { color: '#FFFF00', size: 6, symbol: 'diamond' },
+                    name: 'Kecepatan'
+                });
+
+                if (maxRow && dfWindow.some(r => r.frame === maxRow.frame)) {
+                    speedTraces.push({
+                        x: [fmtLabel(maxRow)],
+                        y: [maxRow.speed_kmh],
+                        mode: 'markers+text',
+                        marker: { color: 'red', size: 12, symbol: 'star' },
+                        text: ['Puncak'],
+                        textposition: 'top center',
+                        name: 'Max Speed'
+                    });
+                }
+
+                if (minAfterMaxRow && dfWindow.some(r => r.frame === minAfterMaxRow.frame)) {
+                    speedTraces.push({
+                        x: [fmtLabel(minAfterMaxRow)],
+                        y: [minAfterMaxRow.speed_kmh],
+                        mode: 'markers+text',
+                        marker: { color: 'orange', size: 10, symbol: 'triangle-down' },
+                        text: ['Titik Turun'],
+                        textposition: 'bottom center',
+                        name: 'Drop Point'
+                    });
+                }
+
+                speedAnnotations.push(
+                    { x: 0, y: -0.25, xref: 'paper', yref: 'paper', text: `F:${dfWindow[0].frame}`, showarrow: false, font: { color: 'gray', size: 11 } },
+                    { x: 1, y: -0.25, xref: 'paper', yref: 'paper', text: `F:${dfWindow[dfWindow.length - 1].frame}`, showarrow: false, font: { color: 'gray', size: 11 } }
+                );
+            }
+
+            elFrameLabel.textContent = labelStatus;
+            const maxSp = speedSource.length > 0 ? Math.max(...speedSource.map(d => d.speed_kmh)) : 10.0;
+            const yMaxLimit = Math.max(10.0, maxSp + 3.0);
+
+            Plotly.react('chart-speed', speedTraces, {
+                paper_bgcolor: '#111111',
+                plot_bgcolor: '#111111',
+                font: { color: '#f8f9fa' },
+                margin: { l: 45, r: 30, t: 30, b: 80 },
+                xaxis: {
+                    title: 'Frame',
+                    type: 'category',
+                    tickangle: -90,
+                    tickfont: { size: 9, color: '#00FF00' },
+                    gridcolor: '#333'
+                },
+                yaxis: {
+                    title: 'km/h',
+                    range: [0, yMaxLimit],
+                    gridcolor: '#333'
+                },
+                annotations: speedAnnotations,
+                showlegend: false
+            }, { displayModeBar: false, responsive: true });
+
+            // 2. Plot Peta Lintasan 2D
+            const mapTraces = [];
+            const validPts = trackingData.filter(d => d.pos_x_cm !== 0 || d.pos_y_cm !== 0);
+            if (validPts.length > 0) {
+                mapTraces.push({
+                    x: validPts.map(d => d.pos_x_cm),
+                    y: validPts.map(d => d.pos_y_cm),
+                    mode: 'lines',
+                    line: { color: 'yellow', width: 1.5 },
+                    name: 'Jejak'
+                });
+            }
+            if (maxRow) {
+                mapTraces.push({
+                    x: [maxRow.pos_x_cm],
+                    y: [maxRow.pos_y_cm],
+                    mode: 'markers',
+                    marker: { color: 'red', size: 10, symbol: 'star' },
+                    name: 'Kecepatan Maksimum'
+                });
+            }
+            if (minAfterMaxRow) {
+                mapTraces.push({
+                    x: [minAfterMaxRow.pos_x_cm],
+                    y: [minAfterMaxRow.pos_y_cm],
+                    mode: 'markers',
+                    marker: { color: 'orange', size: 9, symbol: 'triangle-down' },
+                    name: 'Titik Penurunan'
+                });
+            }
+            if (curPos[0] !== 0 || curPos[1] !== 0 || curPos[2] !== 0) {
+                mapTraces.push({
+                    x: [curPos[0]],
+                    y: [curPos[1]],
+                    mode: 'markers',
+                    marker: { color: 'white', size: 8, line: { color: 'cyan', width: 2 } },
+                    name: 'Objek Saat Ini'
+                });
+            }
+
+            Plotly.react('chart-map', mapTraces, {
+                paper_bgcolor: '#111111',
+                plot_bgcolor: '#111111',
+                font: { color: '#f8f9fa' },
+                margin: { l: 45, r: 40, t: 30, b: 40 },
+                xaxis: { range: [-120, 120], title: 'Sumbu X', zeroline: false, gridcolor: '#333' },
+                yaxis: { range: [-180, 180], title: 'Sumbu Y', zeroline: false, gridcolor: '#333' },
+                shapes: [
+                    { type: 'line', x0: -120, y0: 0, x1: 120, y1: 0, line: { color: 'gray', width: 0.8, dash: 'dash' } },
+                    { type: 'line', x0: 0, y0: -200, x1: 0, y1: 200, line: { color: 'gray', width: 0.8, dash: 'dash' } }
+                ],
+                annotations: [
+                    { x: 0, y: 120, text: 'Sumbu Y (+120cm)', showarrow: false, font: { color: 'gray', size: 10 }, yshift: 15 }
+                ],
+                showlegend: false
+            }, { displayModeBar: false, responsive: true });
+        }
+
+        // Render awal saat halaman pertama dibuka
+        updateDashboard();
+    </script>
+</body>
+</html>
